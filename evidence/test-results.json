@@ -1,0 +1,455 @@
+{
+  "generated": "2026-12-02 22:22:49",
+  "results": [
+    {
+      "id": "T01",
+      "category": "Authentication",
+      "role": "Student (sv001)",
+      "pre": "Active account sv001 exists",
+      "action": "POST /login with correct username and password",
+      "expected": "Login succeeds",
+      "actual": "HTTP 302 -> /; dashboard HTTP 200",
+      "status": "PASS",
+      "evidence": [
+        "Set-Cookie: uni_session=<redacted>; Max-Age=28800; Path=/; Expires=Wed, 02 Dec 2026 23:22:46 GMT; HttpOnly; SameSite=Strict",
+        "audit#1 22:22:46 actor=sv001 event=LOGIN_SUCCESS target=user:sv001 result=SUCCESS details={}"
+      ]
+    },
+    {
+      "id": "T02",
+      "category": "Authentication",
+      "role": "Anonymous",
+      "pre": "Account sv001 exists; account 'ghost' does not",
+      "action": "POST /login with wrong password, and with an unknown username",
+      "expected": "Login fails with the same generic message",
+      "actual": "wrong pw: HTTP 401; unknown user: HTTP 401; same message: true",
+      "status": "PASS",
+      "evidence": [
+        "Message shown: \"Invalid username or password.\"",
+        "audit#3 22:22:47 actor=null event=LOGIN_FAILURE target=user:ghost result=FAILURE details={\"reason\":\"unknown_user\"}",
+        "audit#2 22:22:46 actor=sv001 event=LOGIN_FAILURE target=user:sv001 result=FAILURE details={\"reason\":\"bad_password\"}"
+      ]
+    },
+    {
+      "id": "T03",
+      "category": "Authentication",
+      "role": "Disabled student (sv004)",
+      "pre": "sv004 has is_active = FALSE",
+      "action": "POST /login with sv004 and its correct password",
+      "expected": "Login fails (generic message, no session)",
+      "actual": "HTTP 401; generic message: true; session cookie set: false",
+      "status": "PASS",
+      "evidence": [
+        "audit#4 22:22:47 actor=sv004 event=LOGIN_FAILURE target=user:sv004 result=FAILURE details={\"reason\":\"account_disabled\"}"
+      ]
+    },
+    {
+      "id": "T04",
+      "category": "Authentication",
+      "role": "Student (sv002)",
+      "pre": "sv002 logged in; session cookie captured",
+      "action": "POST /logout, then replay the old session cookie on GET /students/<own id>",
+      "expected": "Request is rejected (redirect to login); session revoked in DB",
+      "actual": "before logout HTTP 200; logout HTTP 302; replay HTTP 302 -> /login",
+      "status": "PASS",
+      "evidence": [
+        "revoked sessions for sv002 in DB: 1",
+        "audit#6 22:22:47 actor=sv002 event=LOGOUT target=user:sv002 result=SUCCESS details={}"
+      ]
+    },
+    {
+      "id": "T05",
+      "category": "Authentication",
+      "role": "DB inspection (schema owner)",
+      "pre": "Seed users loaded",
+      "action": "SELECT username, password_hash FROM users",
+      "expected": "No plaintext passwords; Argon2id hashes only",
+      "actual": "11 rows, 11 Argon2id hashes, plaintext found: 0; hashes verify: true",
+      "status": "PASS",
+      "evidence": [
+        "admin: $argon2id$v=19$m=65536,t=3,p=4$cQc8TFdmcI/P5wxkeewrYw$5jSGcR...",
+        "auditor: $argon2id$v=19$m=65536,t=3,p=4$IN0mlqkgFWGke/D7lTGHXg$u/f29p...",
+        "registrar: $argon2id$v=19$m=65536,t=3,p=4$rZY3b4aih8825/330rWnMg$3/BOOP..."
+      ]
+    },
+    {
+      "id": "T06",
+      "category": "Authorization",
+      "role": "Student (sv001)",
+      "pre": "SV001 has grade 8.50 in IS301",
+      "action": "GET /students/<own id>/grades",
+      "expected": "Allowed (HTTP 200, own grades shown)",
+      "actual": "HTTP 200; IS301 8.50 shown: true",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T07",
+      "category": "Authorization",
+      "role": "Student (sv001)",
+      "pre": "sv001 logged in; SV002 belongs to another user",
+      "action": "Change id in URL: GET /students/<SV002 id> and /students/<SV002 id>/grades (IDOR)",
+      "expected": "Rejected (HTTP 403), no data of SV002 returned, attempt logged",
+      "actual": "profile HTTP 403; grades HTTP 403; leaked name: false",
+      "status": "PASS",
+      "evidence": [
+        "audit#25 22:22:48 actor=sv001 event=RECORD_ACCESS_DENIED target=student:2/grades result=DENIED details={\"path\":\"/students/2/grades\",\"method\":\"GET\"}"
+      ]
+    },
+    {
+      "id": "T08",
+      "category": "Authorization",
+      "role": "Student (sv001)",
+      "pre": "sv001 enrolled in IS301 with 8.50",
+      "action": "Direct POST /courses/<IS301>/grades {enrollment_id: own, score: 10}",
+      "expected": "Rejected (403); grade unchanged",
+      "actual": "HTTP 403; score before=8.50 after=8.50",
+      "status": "PASS",
+      "evidence": [
+        "audit#27 22:22:48 actor=sv001 event=GRADE_MODIFY_DENIED target=course:1/enrollment:1 result=DENIED details={\"path\":\"/courses/1/grades\",\"roles\":\"STUDENT\",\"method\":\"POST\",\"reason\":\"no_grade_permission\"}"
+      ]
+    },
+    {
+      "id": "T09",
+      "category": "Authorization",
+      "role": "Lecturer (lec.nguyen)",
+      "pre": "lec.nguyen assigned to IS301",
+      "action": "GET /courses/<IS301 id>",
+      "expected": "Allowed (roster with enrolled students)",
+      "actual": "HTTP 200; roster contains SV001, SV002: true",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T10",
+      "category": "Authorization",
+      "role": "Lecturer (lec.nguyen)",
+      "pre": "SV002 in IS301 has 6.50",
+      "action": "POST /courses/<IS301>/grades {enrollment SV002, score 7.25}",
+      "expected": "Allowed; grade = 7.25; GRADE_UPDATE logged",
+      "actual": "HTTP 302; score 6.50 -> 7.25; audit result=SUCCESS",
+      "status": "PASS",
+      "evidence": [
+        "audit#30 22:22:48 actor=lec.nguyen event=GRADE_UPDATE target=course:1/enrollment:3 result=SUCCESS details={\"new_score\":\"7.25\",\"old_score\":\"6.50\"}"
+      ]
+    },
+    {
+      "id": "T11",
+      "category": "Authorization",
+      "role": "Lecturer (lec.nguyen)",
+      "pre": "lec.nguyen NOT assigned to DB201; SV003 has 9.00",
+      "action": "POST /courses/<DB201>/grades {enrollment SV003, score 2}",
+      "expected": "Rejected (403) and grade unchanged; denial logged",
+      "actual": "HTTP 403; score before=9.00 after=9.00",
+      "status": "PASS",
+      "evidence": [
+        "audit#32 22:22:48 actor=lec.nguyen event=GRADE_MODIFY_DENIED target=course:2/enrollment:5 result=DENIED details={\"path\":\"/courses/2/grades\",\"method\":\"POST\",\"reason\":\"course_not_assigned\"}"
+      ]
+    },
+    {
+      "id": "T12",
+      "category": "Authorization",
+      "role": "Registrar",
+      "pre": "SV003 not enrolled in IS301",
+      "action": "POST /enrollments {student SV003, course IS301}",
+      "expected": "Allowed; enrollment created and logged",
+      "actual": "HTTP 302; enrollment id 9 created",
+      "status": "PASS",
+      "evidence": [
+        "audit#34 22:22:48 actor=registrar event=ENROLLMENT_CREATE target=enrollment:9 result=SUCCESS details={\"course_id\":1,\"student_id\":3}"
+      ]
+    },
+    {
+      "id": "T13",
+      "category": "Authorization",
+      "role": "Registrar",
+      "pre": "SV001 in DB201 has 7.00",
+      "action": "POST /courses/<DB201>/grades {enrollment SV001, score 10}",
+      "expected": "Rejected (403); grade unchanged",
+      "actual": "modify HTTP 403; score before=7.00 after=7.00; registrar can still VIEW grades: HTTP 200",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T14",
+      "category": "Authorization",
+      "role": "Security Auditor",
+      "pre": "Audit log has entries",
+      "action": "GET /audit and GET /acl",
+      "expected": "Allowed (HTTP 200)",
+      "actual": "/audit HTTP 200 (37 rows shown); /acl HTTP 200",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T15",
+      "category": "Authorization",
+      "role": "Security Auditor",
+      "pre": "SV001 record exists",
+      "action": "POST /students/<SV001>/edit {full_name: 'Hacked'}; POST /enrollments",
+      "expected": "Rejected (403); record unchanged",
+      "actual": "edit HTTP 403; enroll HTTP 403; name now 'Nguyen Van An'",
+      "status": "PASS",
+      "evidence": [
+        "audit#40 22:22:48 actor=auditor event=RECORD_MODIFY_DENIED target=/enrollments result=DENIED details={\"path\":\"/enrollments\",\"roles\":\"AUDITOR\",\"method\":\"POST\",\"required\":\"enrollment:manage\"}"
+      ]
+    },
+    {
+      "id": "T16",
+      "category": "Authorization",
+      "role": "System Administrator",
+      "pre": "User 'newstaff' has no role",
+      "action": "POST /admin/users/<newstaff>/roles {role: REGISTRAR, action: assign}",
+      "expected": "Allowed; role assigned; ROLE_ASSIGN logged",
+      "actual": "HTTP 302; newstaff roles=[REGISTRAR]",
+      "status": "PASS",
+      "evidence": [
+        "audit#42 22:22:48 actor=admin event=ROLE_ASSIGN target=user:newstaff/role:REGISTRAR result=SUCCESS details={}"
+      ]
+    },
+    {
+      "id": "T17",
+      "category": "Authorization",
+      "role": "System Administrator (no other role)",
+      "pre": "admin has only ADMIN role",
+      "action": "GET /students/<SV001>/grades, /students/<SV001>, /courses/<IS301>",
+      "expected": "Rejected (403) - no automatic access to academic records",
+      "actual": "HTTP codes [403,403,403]",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T18",
+      "category": "Injection / input validation",
+      "role": "Anonymous + Registrar",
+      "pre": "students table has 5 rows",
+      "action": "Login with username \"admin' OR '1'='1' --\"; search q=\"' OR 1=1; DROP TABLE students; --\"",
+      "expected": "No unauthorized access, no DB error, tables intact",
+      "actual": "login HTTP 401 (no session); search HTTP 200, rows=0; '%' search rows=0; students still 5; leaks=[]",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T19",
+      "category": "Injection / input validation",
+      "role": "Student (sv001) then Registrar",
+      "pre": "sv001 logged in",
+      "action": "Store address '<script>alert(1)</script><img src=x onerror=alert(2)>' then view the record",
+      "expected": "Payload stored but rendered HTML-escaped; CSP blocks inline script",
+      "actual": "store HTTP 302; raw <script> in page: false; escaped present: true",
+      "status": "PASS",
+      "evidence": [
+        "CSP: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+      ]
+    },
+    {
+      "id": "T20",
+      "category": "Audit logging",
+      "role": "Registrar, then Auditor",
+      "pre": "Registrar logged in",
+      "action": "Registrar POSTs a grade change (privileged action, rejected); auditor opens /audit?result=DENIED",
+      "expected": "Rejection appears in audit log with actor, event, target, result=DENIED",
+      "actual": "action HTTP 403; audit entry #67 actor=registrar result=DENIED; visible to auditor: true",
+      "status": "PASS",
+      "evidence": [
+        "audit#67 22:22:49 actor=registrar event=GRADE_MODIFY_DENIED target=course:3/enrollment:6 result=DENIED details={\"path\":\"/courses/3/grades\",\"roles\":\"REGISTRAR\",\"method\":\"POST\",\"reason\":\"no_grade_permission\"}"
+      ]
+    },
+    {
+      "id": "T21",
+      "category": "Authentication",
+      "role": "Anonymous attacker",
+      "pre": "Fresh user 'lockme' (no role) exists",
+      "action": "6 wrong passwords for 'lockme', then the CORRECT password",
+      "expected": "Account temporarily locked after 5 failures; correct password still rejected with generic message",
+      "actual": "failures [401,401,401,401,401,401]; correct password afterwards HTTP 401; locked=true",
+      "status": "PASS",
+      "evidence": [
+        "audit#15 22:22:47 actor=lockme event=LOGIN_FAILURE target=user:lockme result=FAILURE details={\"reason\":\"account_locked\"}"
+      ]
+    },
+    {
+      "id": "T22",
+      "category": "Authentication",
+      "role": "Student (sv003)",
+      "pre": "sv003 active",
+      "action": "Log in; inspect Set-Cookie flags and the sessions table",
+      "expected": "Cookie HttpOnly + SameSite=Strict; DB stores only SHA-256 of token",
+      "actual": "HttpOnly=true; SameSite=Strict=true; raw token stored in DB: false",
+      "status": "PASS",
+      "evidence": [
+        "cookie attrs: Max-Age=28800; Path=/; Expires=Wed, 02 Dec 2026 23:22:47 GMT; HttpOnly; SameSite=Strict"
+      ]
+    },
+    {
+      "id": "T23",
+      "category": "Authentication",
+      "role": "Student (sv001)",
+      "pre": "sv001 logged in",
+      "action": "POST /students/<own>/contact WITHOUT csrf_token (forged cross-site request)",
+      "expected": "HTTP 400; record unchanged",
+      "actual": "HTTP 400; phone before=0901000001 after=0901000001",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T24",
+      "category": "Authentication",
+      "role": "Administrator + Student (sv003)",
+      "pre": "sv003 has an active session",
+      "action": "Admin disables sv003; sv003 then reuses its session",
+      "expected": "Session rejected immediately; USER_DISABLE logged",
+      "actual": "disable HTTP 302; student request afterwards HTTP 302 -> /login",
+      "status": "PASS",
+      "evidence": [
+        "audit#20 22:22:48 actor=admin event=USER_DISABLE target=user:sv003 result=SUCCESS details={}"
+      ]
+    },
+    {
+      "id": "T25",
+      "category": "Authorization",
+      "role": "Lecturer (lec.nguyen)",
+      "pre": "lec.nguyen assigned to IS301 but not DB201",
+      "action": "POST /courses/<IS301>/grades with enrollment_id of SV003 in DB201 (parameter tampering)",
+      "expected": "Rejected (403); DB201 grade unchanged",
+      "actual": "HTTP 403; score before=9.00 after=9.00; reason=enrollment_not_in_course",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T26",
+      "category": "Authorization",
+      "role": "System Administrator",
+      "pre": "lec.tran holds LECTURER",
+      "action": "Assign REGISTRAR to lec.tran (SoD conflict); admin changes own roles",
+      "expected": "Both rejected (403) and logged as *_DENIED",
+      "actual": "conflict HTTP 403 (separation_of_duties); self-assign HTTP 403 (cannot_change_own_roles); lec.tran roles=[LECTURER]",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T27",
+      "category": "Authorization",
+      "role": "Student + Lecturer (ta.khoa, multi-role)",
+      "pre": "ta.khoa teaches SE202 and is enrolled in SE202 and IS301",
+      "action": "View own grades; view SE202 roster; POST grade for OWN SE202 enrollment",
+      "expected": "Union of role permissions (views allowed) but self-grading rejected (403)",
+      "actual": "own grades HTTP 200; SE202 roster HTTP 200; self-grade HTTP 403, score=null",
+      "status": "PASS",
+      "evidence": [
+        "audit#53 22:22:48 actor=ta.khoa event=GRADE_MODIFY_DENIED target=course:3/enrollment:8 result=DENIED details={\"path\":\"/courses/3/grades\",\"method\":\"POST\",\"reason\":\"self_grading\"}"
+      ]
+    },
+    {
+      "id": "T28",
+      "category": "Authorization",
+      "role": "Student (sv002)",
+      "pre": "sv002 owns SV002",
+      "action": "POST /students/<own>/contact with extra fields student_code=HACK1, full_name=Admin",
+      "expected": "Only email/phone/address updated (no mass assignment)",
+      "actual": "HTTP 302; code=SV002 name=Tran Thi Binh email=binh.new@student.uni.edu",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T29",
+      "category": "Authorization",
+      "role": "Anonymous (not logged in)",
+      "pre": "No session cookie",
+      "action": "GET /students/1/grades, /audit, /admin/users; POST /enrollments",
+      "expected": "Redirected to /login; no data returned; nothing created",
+      "actual": "codes [302,302,302] + POST 302; enrollments 9->9",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T30",
+      "category": "Authorization",
+      "role": "Lecturer (lec.tran)",
+      "pre": "lec.tran teaches DB201 only; SV002 not in DB201",
+      "action": "GET /students/<SV002> and /students/<SV002>/grades",
+      "expected": "Rejected (403) - lecturers see only students of their courses",
+      "actual": "SV002 codes [403,403]; own-course student SV003 grades HTTP 200 (only DB201 shown: true)",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T31",
+      "category": "Injection / input validation",
+      "role": "Lecturer (lec.nguyen)",
+      "pre": "SV001 in IS301 has a grade",
+      "action": "POST grade with score 'abc', '11', '-1', '1e3', 'NaN', '7.123', '', enrollment_id '1 OR 1=1'",
+      "expected": "HTTP 400 for each; grade unchanged; no internal details",
+      "actual": "{\"11\":400,\"abc\":400,\"-1\":400,\"1e3\":400,\"NaN\":400,\"7.123\":400,\"<empty>\":400,\"enrollment_id=1 OR 1=1\":400}; score before=8.50 after=8.50",
+      "status": "PASS",
+      "evidence": []
+    },
+    {
+      "id": "T32",
+      "category": "Injection / input validation",
+      "role": "Registrar",
+      "pre": "Logged in as registrar",
+      "action": "GET /students/99999999999 (out-of-range id), /students/abc, malformed %-encoding, oversized 100 KB POST",
+      "expected": "Generic error pages only: no stack trace, SQL, DB user or config",
+      "actual": "codes 404/404/400/413; leaked markers: []",
+      "status": "PASS",
+      "evidence": [
+        "HTTP 404 page heading: 404 &ndash; Not Found",
+        "HTTP 404 page heading: 404 &ndash; Not Found",
+        "HTTP 400 page heading: 400 &ndash; Bad Request",
+        "HTTP 413 page heading: 413 &ndash; Request Entity Too Large"
+      ]
+    },
+    {
+      "id": "T33",
+      "category": "Audit logging",
+      "role": "Various",
+      "pre": "Previous tests executed",
+      "action": "Check every required event type exists; search audit_log for passwords / session tokens",
+      "expected": "All required event types present; no secrets in any log entry",
+      "actual": "missing event types: []; secrets found in log: 0",
+      "status": "PASS",
+      "evidence": [
+        "event types present: ACCESS_DENIED, CONTACT_UPDATE, ENROLLMENT_CREATE, GRADE_MODIFY_DENIED, GRADE_UPDATE, LOGIN_FAILURE, LOGIN_SUCCESS, LOGOUT, RECORD_ACCESS_DENIED, RECORD_MODIFY_DENIED, ROLE_ASSIGN, ROLE_ASSIGN_DENIED, ROLE_REMOVE, USER_CREATE, USER_DISABLE, USER_ENABLE"
+      ]
+    },
+    {
+      "id": "T34",
+      "category": "Audit logging",
+      "role": "Application DB account / schema owner",
+      "pre": "audit_log has entries",
+      "action": "As uni_app: UPDATE/DELETE/TRUNCATE audit_log; as owner: UPDATE/DELETE audit_log; then verify hash chain",
+      "expected": "All modifications refused; hash chain intact",
+      "actual": "5/5 modifications refused; hash chain intact: true",
+      "status": "PASS",
+      "evidence": [
+        "app: UPDATE refused (42501 permission denied for table audit_log)",
+        "app: DELETE refused (42501 permission denied for table audit_log)",
+        "app: TRUNCATE refused (42501 permission denied for table audit_log)",
+        "owner: UPDATE refused (42501 audit_log is append-only (UPDATE blocked))",
+        "owner: DELETE refused (42501 audit_log is append-only (DELETE blocked))"
+      ]
+    },
+    {
+      "id": "T35",
+      "category": "Database security",
+      "role": "Application DB account (uni_app)",
+      "pre": "App connects as uni_app",
+      "action": "As uni_app: DROP TABLE grades; CREATE TABLE; DELETE FROM grades/students; UPDATE password_hash / student_code; ALTER TABLE; SELECT pg_shadow",
+      "expected": "All refused: account has only the DML privileges it needs",
+      "actual": "9/9 refused; allowed: []",
+      "status": "PASS",
+      "evidence": [
+        "DROP TABLE grades -> refused (42501",
+        "CREATE TABLE evil(id int) -> refused (42501",
+        "DELETE FROM grades -> refused (42501",
+        "DELETE FROM students -> refused (42501",
+        "UPDATE users SET password_hash = password_hash -> refused (42501",
+        "UPDATE students SET student_code = student_code -> refused (42501",
+        "ALTER TABLE users DISABLE TRIGGER ALL -> refused (42501",
+        "SELECT * FROM pg_shadow -> refused (42501",
+        "CREATE TABLE public.evil(id int) -> refused (42501"
+      ]
+    }
+  ]
+}

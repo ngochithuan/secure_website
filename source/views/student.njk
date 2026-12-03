@@ -1,0 +1,34 @@
+{% extends "base.njk" %}
+{% block content %}
+<h1>Student record: {{ s.full_name }} <small>({{ s.student_code }})</small></h1>
+<table class="kv">
+  <tr><th>Student code</th><td>{{ s.student_code }}</td></tr>
+  <tr><th>Full name</th><td>{{ s.full_name }}</td></tr>
+  <tr><th>Date of birth</th><td>{{ s.date_of_birth | date }}</td></tr>
+  <tr><th>E-mail</th><td>{{ s.email or '' }}</td></tr>
+  <tr><th>Phone</th><td>{{ s.phone or '' }}</td></tr>
+  <tr><th>Address</th><td class="addr">{{ s.address or '' }}</td></tr>
+  <tr><th>Login account</th><td>{{ s.username or '-' }}</td></tr>
+</table>
+{% if hasPerm('student:update') %}<p><a class="btn" href="/students/{{ s.id }}/edit">Edit record</a></p>{% endif %}
+
+{% if isOwner %}
+<h2>Update my contact information</h2>
+<form method="post" action="/students/{{ s.id }}/contact" class="grid">
+  <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+  <label>E-mail <input name="email" value="{{ s.email or '' }}" maxlength="120"></label>
+  <label>Phone <input name="phone" value="{{ s.phone or '' }}" maxlength="20"></label>
+  <label>Address <input name="address" value="{{ s.address or '' }}" maxlength="200"></label>
+  <button type="submit">Save contact info</button>
+</form>
+{% endif %}
+
+<h2>Enrollment</h2>
+<table>
+  <tr><th>Course</th><th>Title</th><th>Credits</th><th>Enrolled</th></tr>
+  {% for e in enrollments %}
+  <tr><td>{{ e.code }}</td><td>{{ e.title }}</td><td>{{ e.credits }}</td><td>{{ e.enrolled_at | date }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No visible enrollments.</td></tr>{% endfor %}
+</table>
+{% if canSeeGrades %}<p><a href="/students/{{ s.id }}/grades">View grades</a></p>{% endif %}
+{% endblock %}

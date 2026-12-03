@@ -1,0 +1,12 @@
+{% extends "base.njk" %}
+{% block content %}
+<h1>Grades: {{ s.full_name }} <small>({{ s.student_code }})</small></h1>
+<table id="grades">
+  <tr><th>Course</th><th>Title</th><th>Credits</th><th>Score (0-10)</th><th>Last updated</th></tr>
+  {% for r in rows %}
+  <tr><td>{{ r.code }}</td><td>{{ r.title }}</td><td>{{ r.credits }}</td>
+      <td class="score">{{ r.score if r.score is not null else '—' }}</td>
+      <td>{{ r.updated_at | datetime }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No grades visible.</td></tr>{% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,152 @@
+EVIDENCE SCREENSHOTS - University Records System
+Files are in evidence/screenshots/. Regenerate with: npm run evidence
+
+01-login-page.png
+  Description: Login form
+  User/role:   anonymous
+  Request:     GET /login
+  Result:      HTTP 200
+
+02-login-failed-generic.png
+  Description: Wrong password -> generic message
+  User/role:   anonymous
+  Request:     POST /login username=sv001 password=<wrong>
+  Result:      HTTP 401
+
+03-login-disabled-account.png
+  Description: Disabled account sv004 -> same generic message
+  User/role:   anonymous
+  Request:     POST /login username=sv004 password=<correct>
+  Result:      HTTP 401
+
+04-admin-users-roles.png
+  Description: Created users and role assignments (role REGISTRAR assigned to newstaff)
+  User/role:   admin [ADMIN]
+  Request:     POST /admin/users/new; POST /admin/users/<id>/roles; GET /admin/users
+  Result:      HTTP 200
+
+05-acl-configuration.png
+  Description: Access-control configuration (read-only)
+  User/role:   auditor [AUDITOR]
+  Request:     GET /acl
+  Result:      HTTP 200
+
+06-student-own-grades.png
+  Description: AUTHORIZED: student views own grades
+  User/role:   sv001 [STUDENT]
+  Request:     GET /students/1/grades
+  Result:      HTTP 200
+
+07-lecturer-roster-grade-saved.png
+  Description: AUTHORIZED: lecturer views assigned roster and updates grade (SV002 -> 7.75)
+  User/role:   lec.nguyen [LECTURER]
+  Request:     POST /courses/1/grades; GET /courses/1
+  Result:      HTTP 200
+
+08-registrar-enrollment.png
+  Description: AUTHORIZED: registrar created enrollment SV003 -> IS301
+  User/role:   registrar [REGISTRAR]
+  Request:     POST /enrollments; GET /courses/1
+  Result:      HTTP 200
+
+09-denied-idor.png
+  Description: REJECTED: student changes record id to another student (IDOR)
+  User/role:   sv001 [STUDENT]
+  Request:     GET /students/2/grades
+  Result:      HTTP 403
+
+10-denied-student-grade-post.png
+  Description: REJECTED: student submits grade modification directly
+  User/role:   sv001 [STUDENT]
+  Request:     POST /courses/1/grades enrollment_id=<own> score=10
+  Result:      HTTP 403
+
+11-denied-lecturer-unassigned.png
+  Description: REJECTED: lecturer modifies grade in unassigned course DB201
+  User/role:   lec.nguyen [LECTURER]
+  Request:     POST /courses/2/grades score=2
+  Result:      HTTP 403
+
+12-denied-registrar-grade.png
+  Description: REJECTED: registrar modifies a grade
+  User/role:   registrar [REGISTRAR]
+  Request:     POST /courses/2/grades score=10
+  Result:      HTTP 403
+
+13-denied-admin-grades.png
+  Description: REJECTED: administrator (no other role) views grades
+  User/role:   admin [ADMIN]
+  Request:     GET /students/1/grades
+  Result:      HTTP 403
+
+14-denied-auditor-edit.png
+  Description: REJECTED: auditor modifies a student record
+  User/role:   auditor [AUDITOR]
+  Request:     POST /students/1/edit full_name=Hacked
+  Result:      HTTP 403
+
+15-sqli-login.png
+  Description: SQL injection in login -> rejected, no DB error
+  User/role:   anonymous
+  Request:     POST /login username="admin' OR '1'='1' --"
+  Result:      HTTP 401
+
+16-sqli-search.png
+  Description: SQL injection in search -> treated as literal text, 0 rows, no error
+  User/role:   registrar [REGISTRAR]
+  Request:     GET /students?q=' OR 1=1; DROP TABLE students; --
+  Result:      HTTP 200
+
+17-xss-escaped.png
+  Description: Stored XSS payload in address is HTML-encoded (does not execute)
+  User/role:   registrar [REGISTRAR]
+  Request:     GET /students/1
+  Result:      HTTP 200
+
+18-invalid-grade.png
+  Description: Input validation: score=11 rejected
+  User/role:   lec.nguyen [LECTURER]
+  Request:     POST /courses/1/grades score=11
+  Result:      HTTP 400
+
+19-session-reuse-after-logout.png
+  Description: Old session cookie replayed after logout -> back to login page
+  User/role:   sv001 (logged out)
+  Request:     GET / with old uni_session cookie (redirect followed)
+  Result:      HTTP 200
+
+20-hashed-passwords.png
+  Description: Password column holds Argon2id hashes only
+  User/role:   schema owner (psql)
+  Request:     SELECT username, password_hash FROM users
+  Result:      HTTP 200
+
+21-db-privileges.png
+  Description: Least-privilege grants of the application account uni_app
+  User/role:   schema owner (psql)
+  Request:     privilege queries on information_schema
+  Result:      HTTP 200
+
+22-audit-append-only.png
+  Description: uni_app cannot UPDATE/DELETE audit_log; trigger blocks even the owner
+  User/role:   uni_app / uni_owner (psql)
+  Request:     UPDATE / DELETE audit_log
+  Result:      HTTP 200
+
+23-audit-log.png
+  Description: Security audit log (auditor view)
+  User/role:   auditor [AUDITOR]
+  Request:     GET /audit
+  Result:      HTTP 200
+
+24-audit-log-denied-verified.png
+  Description: Rejected actions in the audit log + hash-chain verification
+  User/role:   auditor [AUDITOR]
+  Request:     GET /audit?result=DENIED&verify=1
+  Result:      HTTP 200
+
+25-security-test-results.png
+  Description: Automated security test results (mocha)
+  User/role:   mocha
+  Request:     npm test
+  Result:      HTTP 200

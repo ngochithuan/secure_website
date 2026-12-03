@@ -1,0 +1,35 @@
+{% extends "base.njk" %}
+{% block content %}
+<h1>User accounts &amp; role assignment</h1>
+<table id="users" class="small">
+  <tr><th>Username</th><th>Full name</th><th>Status</th><th>Roles</th><th>Assign / remove role</th><th>Account</th></tr>
+  {% for u in rows %}
+  <tr><td>{{ u.username }}</td><td>{{ u.full_name }}</td>
+      <td>{{ 'active' if u.is_active else 'DISABLED' }}{{ ' (locked)' if u.locked }}</td>
+      <td>{{ u.roleList | join(', ') if u.roleList.length else '-' }}</td>
+      <td>{% if u.id != user.id and hasPerm('role:assign') %}
+        <form method="post" action="/admin/users/{{ u.id }}/roles" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+          <select name="role">{% for r in allRoles %}<option>{{ r }}</option>{% endfor %}</select>
+          <button name="action" value="assign">Assign</button>
+          <button name="action" value="remove" class="link">Remove</button>
+        </form>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if u.id != user.id and hasPerm('user:manage') %}
+        <form method="post" action="/admin/users/{{ u.id }}/status" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+          {% if u.is_active %}<button name="action" value="disable" class="link">Disable</button>
+          {% else %}<button name="action" value="enable" class="link">Enable</button>{% endif %}
+        </form>{% endif %}</td></tr>
+  {% endfor %}
+</table>
+{% if hasPerm('user:manage') %}
+<h2>Create user</h2>
+<form method="post" action="/admin/users/new" class="grid">
+  <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+  <label>Username <input name="username" required pattern="[a-z0-9._\-]{3,32}" maxlength="32"></label>
+  <label>Full name <input name="full_name" required maxlength="100"></label>
+  <label>Initial password (min 12 chars) <input name="password" type="password" required minlength="12" maxlength="128"></label>
+  <button type="submit">Create user</button>
+</form>
+{% endif %}
+{% endblock %}

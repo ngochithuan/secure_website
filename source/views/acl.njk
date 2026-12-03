@@ -1,0 +1,19 @@
+{% extends "base.njk" %}
+{% block content %}
+<h1>Access-control configuration <small>(read-only)</small></h1>
+<h2>Role &rarr; permission matrix (default deny: anything not listed is refused)</h2>
+<table class="small">
+  <tr><th>Role</th><th>Permission</th><th>Scope / condition</th></tr>
+  {% for m in matrix %}<tr><td>{{ m.role }}</td><td><code>{{ m.perm }}</code></td><td>{{ m.scope }}</td></tr>{% endfor %}
+</table>
+<h2>Separation-of-duties conflicts</h2>
+<table class="small">
+  <tr><th>Role A</th><th>Role B</th><th>Reason</th></tr>
+  {% for c in conflicts %}<tr><td>{{ c.role_a }}</td><td>{{ c.role_b }}</td><td>{{ c.reason }}</td></tr>{% endfor %}
+</table>
+<h2>Current role assignments</h2>
+<table class="small">
+  <tr><th>User</th><th>Active</th><th>Roles</th></tr>
+  {% for a in assignments %}<tr><td>{{ a.username }}</td><td>{{ 'yes' if a.is_active else 'DISABLED' }}</td><td>{{ a.roles or '-' }}</td></tr>{% endfor %}
+</table>
+{% endblock %}

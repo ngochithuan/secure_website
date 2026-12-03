@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}University Records System{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">University Records System</a>
+  {% if user %}
+  <nav>
+    {% if hasPerm('profile:read_own') %}<a href="/me">My record</a>{% endif %}
+    {% if hasPerm('student:read_all') %}<a href="/students">Students</a>{% endif %}
+    {% if hasPerm('course:read_all') or hasPerm('course:read_assigned') %}<a href="/courses">Courses</a>{% endif %}
+    {% if hasPerm('audit:read') %}<a href="/audit">Audit log</a>{% endif %}
+    {% if hasPerm('acl:read') %}<a href="/acl">Access control</a>{% endif %}
+    {% if hasPerm('user:manage') or hasPerm('role:assign') %}<a href="/admin/users">Users &amp; roles</a>{% endif %}
+  </nav>
+  <div class="who">
+    <span>{{ user.username }} <small>[{{ roles | join(', ') if roles.length else 'no role' }}]</small></span>
+    <form method="post" action="/logout" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+      <button type="submit" class="link">Log out</button>
+    </form>
+  </div>
+  {% endif %}
+</header>
+<main>
+  {% for m in flashes %}<p class="flash">{{ m }}</p>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+<footer><small>Note: menu items are hidden for convenience only &mdash; every request is authorised on the server.</small></footer>
+</body>
+</html>

@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Design, Implement, and Audit Secure Access Control – University Records System</title>
+<style>
+@page { size: A4; margin: 17mm 16mm 17mm 16mm; }
+* { box-sizing: border-box; }
+body { font: 10.6pt/1.45 "Noto Serif", "DejaVu Serif", Georgia, serif; color: #111; margin: 0; }
+h1, h2, h3, h4, th, .sans { font-family: "Noto Sans", "DejaVu Sans", Arial, sans-serif; }
+h1 { font-size: 20pt; margin: 0 0 4mm; color: #14325c; }
+h2 { font-size: 13.5pt; color: #14325c; border-bottom: 1.5px solid #14325c; padding-bottom: 1mm; margin: 7mm 0 3mm; page-break-after: avoid; }
+h3 { font-size: 11pt; margin: 4.5mm 0 1.5mm; color: #1d3f73; page-break-after: avoid; }
+p { margin: 0 0 2.2mm; text-align: justify; }
+ul, ol { margin: 0 0 2.5mm; padding-left: 6mm; }
+li { margin-bottom: .8mm; }
+table { border-collapse: collapse; width: 100%; margin: 1.5mm 0 3.5mm; font-size: 8.8pt; page-break-inside: auto; }
+tr { page-break-inside: avoid; }
+th, td { border: 0.6pt solid #8b96a8; padding: 1.1mm 1.5mm; vertical-align: top; text-align: left; }
+th { background: #e3e9f3; font-size: 8.2pt; }
+td.c, th.c { text-align: center; }
+.allow { background: #e3f4e6; } .deny { background: #fbe4e4; } .cond { background: #fff5d6; }
+code, .mono { font-family: "DejaVu Sans Mono", monospace; font-size: 8.3pt; }
+.cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
+.cover .top { text-align: center; font-family: "Noto Sans", sans-serif; letter-spacing: .5px; }
+.cover .title { text-align: center; }
+.cover .title h1 { font-size: 24pt; margin-bottom: 3mm; }
+.cover .title .sub { font-size: 13pt; color: #333; }
+.cover table { width: 75%; margin: 0 auto; font-size: 10.5pt; }
+.cover td, .cover th { padding: 2mm 3mm; }
+.note { font-size: 8.4pt; color: #444; }
+.fig { text-align: center; margin: 2mm 0 4mm; page-break-inside: avoid; }
+.fig .cap { font-size: 8.6pt; color: #333; margin-top: 1mm; font-style: italic; }
+.pb { page-break-before: always; }
+.small td, .small th { font-size: 8.1pt; padding: .8mm 1.2mm; }
+.toc { columns: 2; font-size: 9.5pt; }
+.toc li { margin: 0; }
+.shot { width: 100%; border: 0.6pt solid #999; }
+.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+.shots div { page-break-inside: avoid; font-size: 8pt; }
+.pass { color: #0a6b1f; font-weight: bold; } .fail { color: #a00; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<!-- ============================ COVER ============================ -->
+<section class="cover">
+  <div class="top">
+    <div style="font-size:12pt;font-weight:700">FACULTY OF INFORMATION TECHNOLOGY</div>
+    <div>Information Security · Group Assignment · Academic year 2026 – 2027</div>
+  </div>
+  <div class="title">
+    <h1>Design, Implement, and Audit<br>Secure Access Control</h1>
+    <div class="sub">University Records System: threat model, access-control policy,<br>secure implementation, security testing and analysis</div>
+  </div>
+  <table>
+    <tr><th style="width:38%">Class ID</th><td>[ClassID]</td></tr>
+    <tr><th>Group ID</th><td>[GroupID]</td></tr>
+    <tr><th>Member A: threat modeling &amp; access-control design</th><td>[Full name] – [Student ID]</td></tr>
+    <tr><th>Member B: authentication, authorization &amp; implementation</th><td>[Full name] – [Student ID]</td></tr>
+    <tr><th>Member C: database security, testing &amp; audit logging</th><td>[Full name] – [Student ID]</td></tr>
+    <tr><th>Instructor</th><td>[Instructor name]</td></tr>
+    <tr><th>Repository</th><td>[Repository URL]</td></tr>
+    <tr><th>Submission date</th><td>[dd/mm/2026]</td></tr>
+  </table>
+  <div class="note" style="text-align:center">Technology stack: Node.js 26 · Express 5 · PostgreSQL 18 · node-postgres (pg) · argon2 · Nunjucks · Mocha + Supertest</div>
+</section>
+
+<h2 style="margin-top:0">Contents</h2>
+<ol class="toc">
+  <li>System overview</li><li>Threat model (Task 1)</li><li>Access-control matrix and policy (Task 2)</li>
+  <li>Security architecture</li><li>Implementation explanation (Task 3)</li><li>Database-security controls</li>
+  <li>Test plan and results (Task 4)</li><li>Remaining risks and improvements (Task 5)</li><li>Conclusion</li>
+  <li>References</li><li>Individual contribution summary</li>
+  <li>Appendix A: Full security-test results</li><li>Appendix B: Evidence screenshots</li><li>Appendix C: Audit event catalogue</li>
+</ol>
+
+<!-- ============================ 1 ============================ -->
+<h2>1. System overview</h2>
+<p>The <b>University Records System (URS)</b> is a server-rendered web application. It stores user accounts,
+student profiles, courses, course assignments of lecturers, enrollments, grades and a security audit log. The
+system supports five roles: <b>Student</b>, <b>Lecturer</b>, <b>Registrar</b>, <b>Security Auditor</b> and
+<b>System Administrator</b>. A user may hold several roles; the teaching assistant <code>ta.khoa</code>, for
+example, is both a student and a lecturer. Every request is authorised on the server under a
+<i>default-deny</i> policy. The browser user interface hides links the user cannot use, but this is only a
+convenience and is not part of the access control.</p>
+<p>The application is written in Node.js with Express 5. Each request passes through the same pipeline: session resolution,
+permission loading, a CSRF check, the view function with its role and record-level checks, parameterized SQL,
+and auto-escaped templates. The PostgreSQL database is accessed through a dedicated least-privilege account,
+<code>uni_app</code>. The schema belongs to a separate owner account, and the audit log is append-only and
+hash-chained. The repository includes <code>database/setup_db.sh</code>, which rebuilds the database
+reproducibly, and an automated suite of <b>35 security tests</b>. All 35 tests pass (see §7).</p>
+
+<!-- ============================ 2 ============================ -->
+<h2>2. Threat model (Task 1)</h2>
+<h3>2.1 Assets</h3>
+<table>
+<tr><th style="width:24%">Asset</th><th>Why it matters</th><th class="c" style="width:12%">C / I / A</th></tr>
+<tr><td>Grades</td><td>Determine graduation, scholarships, academic standing. Tampering has legal and reputational consequences.</td><td class="c">H / <b>Critical</b> / M</td></tr>
+<tr><td>Student profiles (PII)</td><td>Name, date of birth, e-mail, phone, address. Disclosure is a privacy breach (data-protection law).</td><td class="c"><b>High</b> / H / M</td></tr>
+<tr><td>Credentials and sessions</td><td>Password hashes and session tokens. Whoever holds one can act as that user.</td><td class="c"><b>Critical</b> / H / M</td></tr>
+<tr><td>Role assignments / ACL configuration</td><td>Control who can do what. Changing them leads to privilege escalation.</td><td class="c">M / <b>Critical</b> / M</td></tr>
+<tr><td>Enrollment and course assignments</td><td>Decide which lecturer may grade which student.</td><td class="c">M / H / M</td></tr>
+<tr><td>Security audit log</td><td>Accountability and forensic evidence. It is worthless if it can be altered.</td><td class="c">M / <b>Critical</b> / H</td></tr>
+<tr><td>Secrets (DB passwords, <code>SECRET_KEY</code>)</td><td>Give direct database access and allow session or flash-cookie forgery.</td><td class="c"><b>Critical</b> / H / M</td></tr>
+</table>
+
+<h3>2.2 Users and trust boundaries</h3>
+<p><b>External actors:</b> anonymous Internet users and attackers (untrusted), and authenticated students,
+lecturers, registrars, auditors and administrators (each trusted only for its own scope). <b>Internal
+components:</b> the Node.js/Express application server and the PostgreSQL server. Trust boundaries:
+<b>TB1</b> lies between the browser and the web application. Every input crossing it is untrusted: forms, URL
+parameters, cookies and headers. <b>TB2</b> lies between the application and the database. The application
+connects as <code>uni_app</code>, so a compromised application is still limited by database permissions.
+<b>TB3</b> separates the administrative/DBA plane (superuser, <code>uni_owner</code>,
+<code>.env</code> secrets) from the runtime system.</p>
+
+<div class="fig">
+<svg width="690" height="285" viewBox="0 0 690 285" xmlns="http://www.w3.org/2000/svg" font-family="DejaVu Sans, Arial" font-size="10">
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#333"/></marker></defs>
+  <!-- users -->
+  <rect x="5" y="25" width="120" height="205" rx="6" fill="#eef3fb" stroke="#4a6fa5"/>
+  <text x="65" y="42" text-anchor="middle" font-weight="bold">External users</text>
+  <text x="15" y="65">• Student</text><text x="15" y="85">• Lecturer</text><text x="15" y="105">• Registrar</text>
+  <text x="15" y="125">• Security Auditor</text><text x="15" y="145">• System Admin</text><text x="15" y="170" fill="#a00">• Attacker</text>
+  <text x="15" y="185" fill="#a00" font-size="9">(anonymous or stolen</text><text x="15" y="197" fill="#a00" font-size="9"> account)</text>
+  <text x="65" y="222" text-anchor="middle" font-size="9">Web browser</text>
+  <!-- TB1 -->
+  <line x1="150" y1="5" x2="150" y2="275" stroke="#c00" stroke-dasharray="6,4" stroke-width="1.6"/>
+  <text x="155" y="270" fill="#c00" font-weight="bold">TB1</text>
+  <!-- app -->
+  <rect x="175" y="15" width="255" height="225" rx="6" fill="#f7f7f7" stroke="#333"/>
+  <text x="302" y="32" text-anchor="middle" font-weight="bold">Express application (source/)</text>
+  <rect x="187" y="42" width="231" height="24" fill="#fff" stroke="#888"/><text x="302" y="58" text-anchor="middle">1. Session (SHA-256 token) + CSRF</text>
+  <rect x="187" y="72" width="231" height="24" fill="#fff" stroke="#888"/><text x="302" y="88" text-anchor="middle">2. Login: Argon2id + lockout</text>
+  <rect x="187" y="102" width="231" height="24" fill="#fff" stroke="#888"/><text x="302" y="118" text-anchor="middle">3. RBAC role→permission, default deny</text>
+  <rect x="187" y="132" width="231" height="24" fill="#fff" stroke="#888"/><text x="302" y="148" text-anchor="middle">4. Record-level: owner / course</text>
+  <rect x="187" y="162" width="231" height="24" fill="#fff" stroke="#888"/><text x="302" y="178" text-anchor="middle">5. Validation → parameterized SQL</text>
+  <rect x="187" y="192" width="231" height="24" fill="#fff" stroke="#888"/><text x="302" y="208" text-anchor="middle">6. Audit (hash chain) + autoescape</text>
+  <!-- TB2 -->
+  <line x1="455" y1="5" x2="455" y2="275" stroke="#c00" stroke-dasharray="6,4" stroke-width="1.6"/>
+  <text x="460" y="270" fill="#c00" font-weight="bold">TB2</text>
+  <!-- db -->
+  <rect x="480" y="15" width="205" height="185" rx="6" fill="#eef7ee" stroke="#3a7a3a"/>
+  <text x="582" y="32" text-anchor="middle" font-weight="bold">PostgreSQL (schema uni)</text>
+  <text x="490" y="52">users · user_roles · sessions</text>
+  <text x="490" y="68">roles · permissions</text>
+  <text x="490" y="84">role_permissions · role_conflicts</text>
+  <text x="490" y="100">students · courses · enrollments</text>
+  <text x="490" y="116">course_assignments · grades</text>
+  <text x="490" y="136" font-weight="bold">audit_log (INSERT/SELECT only,</text>
+  <text x="490" y="150" font-weight="bold">triggers block UPDATE/DELETE)</text>
+  <text x="490" y="174" font-size="9">runtime account: uni_app</text>
+  <text x="490" y="188" font-size="9">owner: uni_owner (setup only)</text>
+  <!-- TB3 -->
+  <rect x="480" y="215" width="205" height="55" rx="6" fill="#fff4e0" stroke="#b07000" stroke-dasharray="4,3"/>
+  <text x="582" y="232" text-anchor="middle" font-weight="bold">TB3: admin / DBA plane</text>
+  <text x="582" y="247" text-anchor="middle" font-size="9">superuser, uni_owner, .env secrets</text>
+  <text x="582" y="260" text-anchor="middle" font-size="9">setup_db.sh (not in runtime path)</text>
+  <!-- flows -->
+  <line x1="125" y1="80" x2="185" y2="80" stroke="#333" marker-end="url(#a)"/>
+  <text x="128" y="74" font-size="8.5">HTTPS req</text>
+  <line x1="185" y1="200" x2="127" y2="200" stroke="#333" marker-end="url(#a)"/>
+  <text x="128" y="214" font-size="8.5">HTML (encoded)</text>
+  <line x1="418" y1="120" x2="478" y2="120" stroke="#333" marker-end="url(#a)"/>
+  <text x="421" y="114" font-size="8.5">bound SQL</text>
+  <line x1="478" y1="160" x2="420" y2="160" stroke="#333" marker-end="url(#a)"/>
+  <text x="421" y="174" font-size="8.5">rows</text>
+</svg>
+<div class="cap">Figure 1: System and data-flow diagram with trust boundaries TB1 (browser ↔ application), TB2 (application ↔ database) and TB3 (administration plane).</div>
+</div>
+
+<h3>2.3 Threats, impact and controls</h3>
+<table class="small">
+<tr><th style="width:4%">#</th><th style="width:14%">Threat (aspect)</th><th style="width:22%">Scenario</th><th style="width:16%">Impact</th><th class="c" style="width:5%">Risk</th><th>Control(s) implemented</th><th style="width:7%">Tests</th></tr>
+<tr><td>TH1</td><td>Account compromise: password guessing / credential stuffing</td><td>Attacker brute-forces a lecturer's password through the login form.</td><td>Attacker modifies grades as the lecturer.</td><td class="c">High</td><td>Argon2id hashing; lockout after 5 failures for 15 min; generic login error; constant-time dummy verification for unknown users; minimum password policy (12 chars, 3 classes).</td><td>T01–T03, T21</td></tr>
+<tr><td>TH2</td><td>Account compromise: session hijacking / fixation / reuse</td><td>A stolen or old session cookie is replayed after logout.</td><td>Impersonation of the victim.</td><td class="c">High</td><td>256-bit random token, new on each login; only SHA-256 stored; HttpOnly + SameSite=Strict (+ Secure under HTTPS); server-side revocation on logout and when an account is disabled; 30-min idle / 8-h absolute timeout.</td><td>T04, T22, T24</td></tr>
+<tr><td>TH3</td><td>Privilege escalation (vertical)</td><td>A student calls lecturer or registrar endpoints directly, or an admin grants themselves extra roles.</td><td>Unauthorised grade or record changes.</td><td class="c">Critical</td><td>Server-side <code>requirePerm()</code> middleware on every route; default deny; admin cannot change own roles; SoD conflict table; roles reloaded on every request.</td><td>T08, T13, T15, T26</td></tr>
+<tr><td>TH4</td><td>Insecure direct object reference (horizontal)</td><td>Student changes <code>/students/1</code> to <code>/students/2</code>; lecturer submits an <code>enrollment_id</code> from another course.</td><td>Disclosure of PII and grades; cross-course grade tampering.</td><td class="c">High</td><td>Record-level checks: ownership (<code>students.user_id</code>), lecturer–course assignment, enrollment-belongs-to-course; 403 before any existence check (no enumeration); denial logged.</td><td>T07, T25, T30</td></tr>
+<tr><td>TH5</td><td>SQL injection</td><td>Attacker enters <code>' OR '1'='1' --</code> into login or search.</td><td>Authentication bypass, data dump, data destruction.</td><td class="c">Critical</td><td>All queries use node-postgres bound parameters (<code>$1</code>, <code>$2</code>…); no string-built SQL; LIKE wildcards escaped; least-privilege DB account (no DROP/DELETE on key tables).</td><td>T18, T31, T35</td></tr>
+<tr><td>TH6</td><td>Cross-site scripting</td><td>Student stores <code>&lt;script&gt;</code> in address; registrar views it.</td><td>Session riding or theft of registrar privileges.</td><td class="c">High</td><td>Nunjucks auto-escaping for all output; strict CSP (<code>script-src 'self'</code>, no inline JS); HttpOnly cookies; input length and character validation.</td><td>T19</td></tr>
+<tr><td>TH7</td><td>Unauthorised grade modification</td><td>Registrar, student, unassigned lecturer, or a TA grading themselves.</td><td>Academic fraud.</td><td class="c">Critical</td><td>Only <code>grade:write_assigned</code> (LECTURER) + assignment check + enrollment-in-course + no self-grading; score validated 0–10; every change and every rejection audit-logged with old/new score.</td><td>T08, T10, T11, T13, T27</td></tr>
+<tr><td>TH8</td><td>Audit-log tampering</td><td>Insider or compromised app deletes or edits entries to hide actions.</td><td>Loss of accountability; undetected fraud.</td><td class="c">High</td><td><code>uni_app</code> has INSERT/SELECT only; triggers block UPDATE/DELETE/TRUNCATE for every role; SHA-256 hash chain verified on demand by the auditor.</td><td>T34</td></tr>
+<tr><td>TH9</td><td>Leakage of credentials or sensitive records</td><td>Secrets in git, stack traces, passwords in logs, DB dump.</td><td>Full compromise of DB or accounts.</td><td class="c">High</td><td><code>.env</code> git-ignored; generic error pages; audit logger strips sensitive keys; only hashes stored; <code>Cache-Control: no-store</code>; no-sniff, frame-deny headers.</td><td>T05, T32, T33</td></tr>
+<tr><td>TH10</td><td>Cross-site request forgery</td><td>Malicious site submits a grade change using the lecturer's cookie.</td><td>Unauthorised changes performed by a victim.</td><td class="c">Medium</td><td>Synchroniser CSRF token bound to the server session (double-submit token for the login form); SameSite=Strict cookies.</td><td>T23</td></tr>
+<tr><td>TH11</td><td>Mass assignment / parameter tampering</td><td>Student adds <code>student_code</code> or <code>full_name</code> to the contact-update form.</td><td>Identity change, record corruption.</td><td class="c">Medium</td><td>Explicit field allow-list per endpoint; column-level UPDATE grants in DB.</td><td>T28</td></tr>
+<tr><td>TH12</td><td>Abuse by over-privileged administrator</td><td>Admin reads grades or makes themselves auditor to hide their actions.</td><td>Privacy breach; loss of independent oversight.</td><td class="c">Medium</td><td>ADMIN has no academic permissions; ADMIN/AUDITOR conflict; self-role-change blocked; all role changes logged and visible to the auditor.</td><td>T16, T17, T26</td></tr>
+</table>
+
+<!-- ============================ 3 ============================ -->
+<h2>3. Access-control matrix and policy (Task 2)</h2>
+<p>Legend: <span class="allow">&nbsp;Allow&nbsp;</span> <span class="cond">&nbsp;Allow with scope condition&nbsp;</span>
+<span class="deny">&nbsp;Deny (explicitly prohibited)&nbsp;</span>. "N/A" marks an operation that does not apply to the role.
+The matrix is stored in the database (<code>role_permissions</code>, <code>role_conflicts</code>), and the Auditor
+and Administrator can view it read-only at <code>/acl</code>.</p>
+<table class="small">
+<tr><th style="width:27%">Resource and operation</th><th class="c">Student</th><th class="c">Lecturer</th><th class="c">Registrar</th><th class="c">Security Auditor</th><th class="c">System Admin</th></tr>
+<tr><td>View own profile &amp; enrollment</td><td class="cond c">Own record only</td><td class="c">N/A</td><td class="c">N/A</td><td class="c">N/A</td><td class="c">N/A</td></tr>
+<tr><td>Update own contact info (e-mail, phone, address)</td><td class="cond c">Own record; 3 fields only</td><td class="c">N/A</td><td class="c">N/A</td><td class="c">N/A</td><td class="c">N/A</td></tr>
+<tr><td>View own grade</td><td class="allow c">Allow</td><td class="c">N/A</td><td class="c">N/A</td><td class="c">N/A</td><td class="c">N/A</td></tr>
+<tr><td>View another student's profile</td><td class="deny c">Deny</td><td class="cond c">Students of assigned courses</td><td class="allow c">Allow</td><td class="deny c">Deny</td><td class="deny c">Deny</td></tr>
+<tr><td>View another student's grade</td><td class="deny c">Deny</td><td class="cond c">Assigned course only</td><td class="allow c">Allow (read-only)</td><td class="deny c">Deny</td><td class="deny c">Deny</td></tr>
+<tr><td>View course roster</td><td class="deny c">Deny</td><td class="cond c">Assigned course only</td><td class="allow c">Allow</td><td class="deny c">Deny</td><td class="deny c">Deny</td></tr>
+<tr><td>Create / modify grade</td><td class="deny c">Deny</td><td class="cond c">Assigned course only; never own enrollment</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny</td></tr>
+<tr><td>Delete grade</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny</td></tr>
+<tr><td>Create / update student record</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="allow c">Allow</td><td class="deny c">Deny</td><td class="deny c">Deny</td></tr>
+<tr><td>Create / remove enrollment</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="cond c">Allow; not if already graded</td><td class="deny c">Deny</td><td class="deny c">Deny</td></tr>
+<tr><td>Read audit log</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="allow c">Allow (read-only)</td><td class="deny c">Deny</td></tr>
+<tr><td>Modify / delete audit log</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny (also blocked in DB)</td></tr>
+<tr><td>Read access-control configuration</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="allow c">Allow</td><td class="allow c">Allow</td></tr>
+<tr><td>Create / disable / enable user account</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="cond c">Allow; not own account</td></tr>
+<tr><td>Assign / remove roles</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="deny c">Deny</td><td class="cond c">Allow; not own roles; SoD enforced</td></tr>
+</table>
+
+<h3>3.1 Policy explanation</h3>
+<p><b>Default deny.</b> Permissions exist only as rows in <code>role_permissions</code>, and each route
+declares the permission it requires. <code>require_perm()</code> refuses the request with HTTP 403 and writes an
+audit record unless one of the user's roles grants that permission. A user with no role, such as
+<code>newstaff</code>, can reach only the dashboard. An unauthenticated request is redirected to the login page
+before any data is read.</p>
+<p><b>Least privilege.</b> Each role receives only the permissions its function needs. The Registrar's grade
+permission is <code>grade:read_all</code> and contains no write. The Auditor has only read permissions, and the
+Administrator has no academic permission at all. The same principle applies at the database layer (§6): the
+runtime account cannot run DDL, cannot delete, and can update only whitelisted columns.</p>
+<p><b>Separation of duties and role conflicts.</b> The <code>role_conflicts</code> table defines four static
+SoD constraints. AUDITOR–ADMIN is a conflict because an administrator must not audit their own role changes.
+AUDITOR–LECTURER and AUDITOR–REGISTRAR are conflicts because an auditor must be independent of the data being
+audited. LECTURER–REGISTRAR is a conflict because the person who enrolls a student must not also grade that
+student. When a conflicting role is assigned, the request is rejected with <code>ROLE_ASSIGN_DENIED</code>
+(T26). Two dynamic rules apply as well: an administrator cannot change their own roles or disable their own
+account, and a lecturer can never grade their own enrollment (T27).</p>
+<p><b>Multiple roles.</b> A user's effective permission set is the <i>union</i> of the permissions of all
+their roles. Permissions are reloaded from the database on every request, so a revoked role takes effect at
+once. Static SoD constraints stop dangerous combinations from being created at all. Record-level conditions
+still apply inside the union: a STUDENT+LECTURER user can read their own grades and the rosters of their
+assigned courses, but cannot write their own grade.</p>
+<p><b>Object ownership and course assignment checks.</b> Record-level checks live in <code>source/lib/authz.js</code>.
+<i>Ownership</i> holds when <code>students.user_id = current user</code>. <i>Lecturer scope</i> holds when a
+row exists in <code>course_assignments(course_id, lecturer_user_id)</code>. A lecturer may view a student only
+if that student is enrolled in one of the lecturer's courses, and sees only the grades of those courses
+(<code>gradeFilterFor</code>). Before a grade is written, the server checks four things in order:
+(1) the <code>grade:write_assigned</code> permission, (2) assignment to the course in the URL, (3) that the
+submitted <code>enrollment_id</code> belongs to <i>that</i> course, which defeats parameter tampering (T25),
+and (4) that the enrollment is not the lecturer's own. The authorization check runs <i>before</i> the object
+is looked up, so a 403 does not reveal whether a record exists.</p>
+
+<!-- ============================ 4 ============================ -->
+<h2>4. Security architecture</h2>
+<p>Figure 1 shows the layered design. Each HTTP request passes through this Express middleware chain:
+<b>(1)</b> a security-header middleware, which sets CSP, X-Frame-Options DENY, nosniff, Referrer-Policy, no-store,
+and HSTS under HTTPS; <b>(2)</b> <code>cookie-parser</code> and a URL-encoded body parser limited to 64 KB;
+<b>(3)</b> the session middleware, which hashes the session cookie, loads a valid unexpired session and the
+user's role/permission set, and opens a per-request database handle (<code>RequestDb</code>); <b>(4)</b> the CSRF
+middleware, which checks the token on every POST; <b>(5)</b> route-level middleware (<code>loginRequired</code> /
+<code>requirePerm</code>); <b>(6)</b> record-level checks and input validation (<code>lib/validation.js</code>)
+inside the route handler; <b>(7)</b> parameterized SQL in a single transaction, which is committed only
+explicitly and is otherwise rolled back when the response finishes; <b>(8)</b> audit logging, written in the
+same transaction as a successful change and committed on its own for a denial; <b>(9)</b> Nunjucks rendering
+with auto-escaping. Express 5 sends every error, including rejected promises, to one final error handler. That
+handler renders a generic page and never returns a stack trace, because the app runs with
+<code>env=production</code> and <code>x-powered-by</code> disabled. The design uses defence in depth:
+authorization is enforced in the application, and if the application is bypassed or compromised, the database
+grants and triggers still contain the damage.</p>
+
+<!-- ============================ 5 ============================ -->
+<h2>5. Implementation explanation (Task 3)</h2>
+<table class="small">
+<tr><th style="width:19%">Requirement</th><th>Implementation</th><th style="width:22%">Code</th></tr>
+<tr><td>Authentication</td><td>Username and password form. Every failure (unknown user, wrong password, disabled or locked account) returns the same message, <i>"Invalid username or password."</i>, with HTTP 401. Argon2 verification always runs, against a dummy hash when the user is unknown, so response time does not reveal valid usernames. Disabled accounts are rejected at login, and their active sessions are revoked when the account is disabled.</td><td><code>routes/auth.js</code></td></tr>
+<tr><td>Password hashing</td><td>Argon2id via the <code>argon2</code> npm package (m=64 MiB, t=3, p=4, 16-byte salt). A DB <code>CHECK</code> constraint rejects any value that is not an <code>$argon2id$</code> hash. New passwords must be 12–128 characters and use at least 3 character classes.</td><td><code>lib/security.js</code>, <code>schema.sql</code></td></tr>
+<tr><td>Secure session handling</td><td>Server-side session table. The cookie carries a 256-bit <code>crypto.randomBytes(32)</code> value; the DB stores only its SHA-256. A new token is issued at login (prevents fixation). Cookie flags: HttpOnly, SameSite=Strict, Secure (configurable). 30-min idle and 8-h absolute expiry. Logout sets <code>revoked_at</code>, so a replayed cookie is rejected (T04).</td><td><code>lib/security.js</code></td></tr>
+<tr><td>Role assignment</td><td>Admin UI <code>/admin/users</code>: create user, enable/disable, assign/remove role. Enforces SoD conflicts, blocks self-modification, and logs every change.</td><td><code>routes/admin.js</code></td></tr>
+<tr><td>Server-side authorization</td><td><code>requirePerm(perms)</code> middleware on every protected route; <code>deny()</code> rolls back, writes the audit record, returns 403. Hidden buttons are cosmetic only.</td><td><code>lib/authz.js</code></td></tr>
+<tr><td>Record-level authorization</td><td><code>canViewStudent</code>, <code>gradeFilterFor</code>, <code>isAssignedLecturer</code>, enrollment-in-course and self-grading checks in the <code>POST /courses/:id/grades</code> handler.</td><td><code>lib/authz.js</code>, <code>routes/records.js</code></td></tr>
+<tr><td>Parameterized DB access</td><td>All SQL uses node-postgres parameter binding (<code>$1</code>, <code>$2</code>…); values are sent separately from the SQL text. No template-literal or concatenated SQL with user input anywhere. LIKE patterns escape <code>% _ \</code>.</td><td><code>lib/db.js</code> + all routes</td></tr>
+<tr><td>Input validation</td><td>Allow-list regexes (username, student code, e-mail, phone), length limits, control-character rejection, ISO dates in range, scores 0–10 with ≤ 2 decimals, integer IDs, role names from a fixed set, non-string (array) parameters rejected, <code>extended:false</code> body parsing (no prototype pollution), 64 KB request limit. Invalid input → HTTP 400, no change.</td><td><code>lib/validation.js</code></td></tr>
+<tr><td>Output encoding</td><td>Nunjucks <code>autoescape: true</code> for all templates; no <code>|safe</code>; CSP forbids inline scripts, so even a missed encoding cannot execute.</td><td><code>views/</code>, <code>app.js</code></td></tr>
+<tr><td>Security audit logging</td><td>Each entry records timestamp, actor id and username, event type, target resource, result (SUCCESS/FAILURE/DENIED), non-sensitive details (JSON), source IP, previous hash and entry hash. Keys containing <i>password, token, secret, csrf, cookie, session</i> are dropped before writing. All required events are logged; see Appendix C.</td><td><code>lib/audit.js</code></td></tr>
+</table>
+
+<!-- ============================ 6 ============================ -->
+<h2>6. Database-security controls</h2>
+<ul>
+<li><b>Separate accounts.</b> <code>uni_owner</code> owns the schema and is used only by
+<code>setup_db.sh</code>. The web application connects as <code>uni_app</code>, which is
+<code>NOSUPERUSER NOCREATEDB NOCREATEROLE</code>, has a connection limit, and owns no object.</li>
+<li><b>Least-privilege grants</b> (<code>database/grants.sql</code>). <code>uni_app</code> gets SELECT on the
+ACL tables and courses. It gets INSERT plus column-level UPDATE on users (<code>is_active</code>, lockout
+counters only), sessions, students (no <code>student_code</code>, no <code>user_id</code>) and grades
+(<code>score</code>, <code>updated_by/at</code>). DELETE is granted only on <code>user_roles</code> and
+<code>enrollments</code>. The audit log gets <b>INSERT/SELECT only</b>. CREATE on the schemas has been revoked.
+T35 shows that 9/9 privileged statements fail (DROP, CREATE, DELETE grades, UPDATE password_hash, ALTER,
+pg_shadow, …).</li>
+<li><b>Integrity constraints.</b> CHECK constraints cover the score range 0–10, the username and code formats,
+the Argon2id prefix of <code>password_hash</code> and the audit result values. Foreign keys and UNIQUE
+constraints prevent duplicate enrollments and duplicate grades.</li>
+<li><b>Append-only audit log.</b> <code>BEFORE UPDATE OR DELETE</code> and <code>BEFORE TRUNCATE</code>
+triggers raise an error for every role, including the owner (T34). Each row also stores
+<code>entry_hash = SHA-256(prev_hash ‖ canonical row)</code>, and appends are serialised with an advisory lock.
+The auditor's <i>verify hash chain</i> function recomputes the chain and reports the first broken entry.</li>
+<li><b>Secrets.</b> Database passwords and <code>SECRET_KEY</code> live only in <code>.env</code>, which is
+git-ignored; <code>.env.example</code> contains placeholders. No SQL file contains a password, because
+<code>setup_db.sh</code> passes role passwords as psql variables. The <code>public</code> schema is locked
+down, and <code>PUBLIC</code> has no CONNECT privilege on the database.</li>
+<li><b>Safe errors and timeouts.</b> A <code>statement_timeout</code> of 5 s is set per connection. Database
+exceptions are caught by the generic 500 handler, which logs only the exception type and a reference id, and
+the client never sees SQL or configuration (T32).</li>
+</ul>
+
+<!-- ============================ 7 ============================ -->
+<h2>7. Test plan and results (Task 4)</h2>
+<p><b>Approach.</b> The tests are automated and repeatable with Mocha and Supertest (<code>npm test</code>). They send real HTTP requests to the Express app
+against a real PostgreSQL test database, which <code>setup_db.sh</code> rebuilds before every run. Each test
+carries metadata (identifier, preconditions, user/role, request/action, expected result). The harness records
+the actual result, the PASS/FAIL status and the evidence (HTTP status codes, values read back from the DB, the
+matching audit-log entries), and writes them to <code>evidence/test-results.md</code> and <code>.json</code>.
+The suite contains the 20 mandatory tests (T01–T20) and <b>15 tests of our own</b> (T21–T35), which cover
+lockout, cookie flags, CSRF, session revocation, cross-course tampering, SoD, multi-role, mass assignment,
+unauthenticated access, lecturer scope, validation, error leakage, required events and secrets in logs,
+audit-log immutability, and DB least privilege. Each grade-changing test compares the value before and after
+the request, which shows that rejected requests do not change data.</p>
+<!--TEST_SUMMARY-->
+
+<!-- ============================ 8 ============================ -->
+<h2>8. Remaining risks and improvements (Task 5)</h2>
+<p>We carried out a final review against the threat model and OWASP ASVS 4.0 (level 1/2). The table lists the
+limitations that remain, rated with risk = likelihood × impact. The first two rows are improvements we made
+during the review and are included for completeness.</p>
+<table class="small">
+<tr><th style="width:15%">Limitation</th><th>Description</th><th class="c" style="width:7%">Likeli-hood</th><th class="c" style="width:7%">Impact</th><th class="c" style="width:6%">Risk</th><th style="width:26%">Recommended improvement</th><th class="c" style="width:9%">Implemented?</th></tr>
+<tr><td>L1 No multi-factor authentication</td><td>A phished or reused lecturer password is enough to change grades. Lockout slows online guessing but does not stop phishing.</td><td class="c">Medium</td><td class="c">High</td><td class="c">High</td><td>TOTP (RFC 6238) or WebAuthn, mandatory for LECTURER, REGISTRAR, ADMIN; step-up re-authentication before grade changes.</td><td class="c">No</td></tr>
+<tr><td>L2 Audit log can still be rewritten by the DB owner / superuser</td><td><code>uni_owner</code> or a superuser can drop the trigger and rewrite rows. The hash chain detects edits in the middle of the chain, but someone with write access could recompute every hash after the edited entry, or truncate the tail.</td><td class="c">Low</td><td class="c">High</td><td class="c">Medium</td><td>Ship log entries in real time to an external WORM store or SIEM; periodically sign or anchor the latest <code>entry_hash</code> outside the DB.</td><td class="c">Partly (triggers + hash chain + verification)</td></tr>
+<tr><td>L3 No encryption at rest</td><td>PII and grades are stored in plaintext in PostgreSQL files and backups. Anyone with disk or backup access can read them.</td><td class="c">Low</td><td class="c">High</td><td class="c">Medium</td><td>Full-disk / tablespace encryption, encrypted backups (e.g. pgBackRest with a repository cipher), field-level encryption of date of birth, phone and address with a key held in a KMS.</td><td class="c">No</td></tr>
+<tr><td>L4 No self-service password reset or change</td><td>Users depend on the administrator, who sets an initial password. Initial passwords are not forced to change and there is no expiry.</td><td class="c">Medium</td><td class="c">Medium</td><td class="c">Medium</td><td>Force a password change at first login; a reset flow with single-use, short-lived, hashed tokens sent by e-mail; check new passwords against breached-password lists.</td><td class="c">No</td></tr>
+<tr><td>L5 Lockout can be abused for denial of service</td><td>An attacker who knows a username can lock that account for 15 minutes again and again.</td><td class="c">Medium</td><td class="c">Low</td><td class="c">Low</td><td>Per-IP rate limiting with exponential back-off and CAPTCHA after N failures instead of a hard lock; alert the auditor.</td><td class="c">Partly (lockout implemented)</td></tr>
+<tr><td>L6 Deployment hardening</td><td>The Node server listens on plain HTTP. The Secure cookie flag and HSTS turn on only when <code>SESSION_COOKIE_SECURE=1</code>.</td><td class="c">Medium</td><td class="c">High</td><td class="c">High (if deployed as-is)</td><td>Deploy behind a TLS reverse proxy (nginx), with pm2/systemd and secrets from a vault; enable Secure/HSTS; run DB over TLS with scram-sha-256 in <code>pg_hba.conf</code>.</td><td class="c">Config ready, not deployed</td></tr>
+<tr><td>L7 No emergency ("break-glass") access</td><td>If no lecturer is available, nobody can correct a grade, and an administrator with no academic access cannot help.</td><td class="c">Low</td><td class="c">Medium</td><td class="c">Low</td><td>A time-limited break-glass role that needs a two-person approval, is heavily logged and is reviewed by the auditor afterwards.</td><td class="c">No</td></tr>
+<tr><td>I1 CSRF (improvement done)</td><td>Without tokens, cookie-authenticated POSTs could be forged from another site.</td><td class="c">—</td><td class="c">—</td><td class="c">Mitigated</td><td>Synchroniser token + SameSite=Strict.</td><td class="c"><b>Yes</b> (T23)</td></tr>
+<tr><td>I2 Brute force (improvement done)</td><td>Unlimited password guessing.</td><td class="c">—</td><td class="c">—</td><td class="c">Mitigated</td><td>Account lockout after 5 failures for 15 minutes.</td><td class="c"><b>Yes</b> (T21)</td></tr>
+</table>
+
+<!-- ============================ 9 ============================ -->
+<h2>9. Conclusion</h2>
+<p>The group designed and implemented secure access control for the University Records System and tested it.
+The threat model identifies twelve threats, which cover all eight required aspects, and maps each one to a
+control and a test. The access-control matrix is stored as data, is enforced on the server with a
+default-deny model, and is combined with record-level checks on ownership and course assignment. Separation
+of duties is enforced both statically and dynamically. At the database layer the system uses a least-privilege
+runtime account, integrity constraints and an append-only, hash-chained audit log. All 35 automated security
+tests pass, including the 20 mandatory ones. The remaining risks are mainly operational (MFA, encryption at
+rest, external log anchoring, hardened deployment), and we gave each one a concrete remediation for a
+production rollout.</p>
+
+<!-- ============================ 10 ============================ -->
+<h2>10. References</h2>
+<ol class="small" style="font-size:8.6pt">
+<li>OWASP Foundation, <i>Application Security Verification Standard (ASVS) 4.0.3</i>, 2021.</li>
+<li>OWASP Cheat Sheet Series: Authentication, Password Storage, Session Management, Authorization, SQL Injection Prevention, Cross-Site Scripting Prevention, CSRF Prevention, Logging. https://cheatsheetseries.owasp.org</li>
+<li>OWASP Top 10:2021, A01 Broken Access Control, A03 Injection, A07 Identification and Authentication Failures, A09 Security Logging and Monitoring Failures.</li>
+<li>A. Biryukov, D. Dinu, D. Khovratovich, S. Josefsson, <i>RFC 9106: Argon2 Memory-Hard Function for Password Hashing</i>, IETF, 2021.</li>
+<li>NIST SP 800-63B, <i>Digital Identity Guidelines: Authentication and Lifecycle Management</i>, 2017 (updated 2024).</li>
+<li>D. F. Ferraiolo, R. Sandhu et al., "Proposed NIST standard for role-based access control," <i>ACM TISSEC</i> 4(3), 2001; ANSI INCITS 359-2004 (RBAC, SoD).</li>
+<li>A. Shostack, <i>Threat Modeling: Designing for Security</i>, Wiley, 2014 (STRIDE, data-flow diagrams).</li>
+<li>PostgreSQL Global Development Group, <i>PostgreSQL 18 Documentation</i>: GRANT, Privileges, Triggers, Client Authentication.</li>
+<li>OpenJS Foundation, <i>Express 5 Documentation</i>: Security best practices; Mozilla, <i>Nunjucks 3 Documentation</i>: autoescaping; <i>node-postgres</i> documentation: parameterized queries.</li>
+</ol>
+
+<!-- ============================ 11 ============================ -->
+<h2>11. Individual contribution summary</h2>
+<p class="note">The detailed individual statements (tasks, commits, decisions, problems solved, hours, peer
+contributions) are in <code>contribution/member-a.pdf</code>, <code>member-b.pdf</code> and
+<code>member-c.pdf</code>. All members reviewed the complete submission.</p>
+<table class="small">
+<tr><th style="width:22%">Member</th><th style="width:28%">Primary responsibility</th><th>Main deliverables</th><th class="c" style="width:9%">Hours</th></tr>
+<tr><td>A: [Full name, Student ID]</td><td>Threat modeling and access-control design</td><td>Assets, trust boundaries, DFD, threat table (§2); ACL matrix and policy explanation (§3); <code>role_permissions</code> / <code>role_conflicts</code> data; remaining-risk analysis (§8)</td><td class="c">[..]</td></tr>
+<tr><td>B: [Full name, Student ID]</td><td>Authentication, authorization and implementation</td><td>Express application, Argon2id login, sessions, CSRF, <code>authz.js</code> RBAC and record-level checks, admin and role-management UI, input validation, templates</td><td class="c">[..]</td></tr>
+<tr><td>C: [Full name, Student ID]</td><td>Database security, testing and audit logging</td><td><code>schema.sql</code>, <code>grants.sql</code>, <code>setup_db.sh</code>, seed data; hash-chained append-only audit log; 35-test Mocha/Supertest suite and evidence capture</td><td class="c">[..]</td></tr>
+</table>
+
+<!-- ============================ APPENDICES ============================ -->
+<div class="pb"></div>
+<h2>Appendix A: Full security-test results</h2>
+<!--TEST_APPENDIX-->
+
+<div class="pb"></div>
+<h2>Appendix B: Evidence screenshots</h2>
+<p class="note">All screenshots were generated reproducibly by <code>tests/capture-evidence.js</code>. The
+file <code>evidence/evidence.txt</code> describes every screenshot: what it shows, the acting user, the request and the HTTP status. The full set (25 images) is
+in <code>evidence/screenshots/</code>.</p>
+<!--SCREENSHOTS-->
+
+<div class="pb"></div>
+<h2>Appendix C: Audit event catalogue</h2>
+<table class="small">
+<tr><th>Event type</th><th>Result</th><th>When</th><th>Required event (assignment §Task 3)</th></tr>
+<tr><td>LOGIN_SUCCESS</td><td>SUCCESS</td><td>Successful login</td><td>Successful login</td></tr>
+<tr><td>LOGIN_FAILURE</td><td>FAILURE</td><td>Any failed login; <code>details.reason</code> = unknown_user / bad_password / account_disabled / account_locked (internal only, never shown to the user)</td><td>Failed login</td></tr>
+<tr><td>LOGOUT</td><td>SUCCESS</td><td>Logout (session revoked)</td><td>Logout</td></tr>
+<tr><td>USER_CREATE, USER_DISABLE, USER_ENABLE, USER_STATUS_DENIED</td><td>SUCCESS / DENIED</td><td>Account management by the administrator</td><td>User creation or disabling</td></tr>
+<tr><td>ROLE_ASSIGN, ROLE_REMOVE, ROLE_ASSIGN_DENIED, ROLE_REMOVE_DENIED</td><td>SUCCESS / DENIED</td><td>Role changes, SoD or self-change rejections</td><td>Role assignment or removal</td></tr>
+<tr><td>GRADE_CREATE, GRADE_UPDATE</td><td>SUCCESS</td><td>Grade written; details hold old_score and new_score</td><td>Successful grade creation or modification</td></tr>
+<tr><td>GRADE_MODIFY_DENIED</td><td>DENIED</td><td>Grade write rejected; reason = no_grade_permission / course_not_assigned / enrollment_not_in_course / self_grading</td><td>Rejected grade modification</td></tr>
+<tr><td>RECORD_ACCESS_DENIED</td><td>DENIED</td><td>Access to another user's profile, grades or a course roster rejected</td><td>Rejected access to another user's record</td></tr>
+<tr><td>RECORD_MODIFY_DENIED, ACCESS_DENIED</td><td>DENIED</td><td>Other privileged actions rejected (e.g. auditor edits a student)</td><td>(additional)</td></tr>
+<tr><td>STUDENT_CREATE, STUDENT_UPDATE, CONTACT_UPDATE, ENROLLMENT_CREATE, ENROLLMENT_DELETE</td><td>SUCCESS</td><td>Changes to academic records</td><td>(additional)</td></tr>
+</table>
+<p class="note">Never logged: passwords (plaintext or hash), session tokens, CSRF tokens, database credentials.
+T33 checks this automatically by searching the whole audit table for every known password and every session
+token hash.</p>
+</body>
+</html>

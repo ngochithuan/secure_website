@@ -1,0 +1,16 @@
+{% extends "base.njk" %}
+{% block content %}
+<h1>Student records</h1>
+<form method="get" class="inline-form">
+  <input name="q" value="{{ q }}" maxlength="50" placeholder="Search name or code">
+  <button type="submit">Search</button>
+  {% if hasPerm('student:create') %}<a class="btn" href="/students/new">+ New student</a>{% endif %}
+</form>
+<table>
+  <tr><th>Code</th><th>Full name</th><th>E-mail</th><th>Account</th><th></th></tr>
+  {% for r in rows %}
+  <tr><td>{{ r.student_code }}</td><td>{{ r.full_name }}</td><td>{{ r.email or '' }}</td><td>{{ r.username or '-' }}</td>
+      <td><a href="/students/{{ r.id }}">Open</a></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No matching students.</td></tr>{% endfor %}
+</table>
+{% endblock %}

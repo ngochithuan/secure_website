@@ -1,0 +1,41 @@
+{% extends "base.njk" %}
+{% block content %}
+<h1>{{ course.code }} &ndash; {{ course.title }}</h1>
+<p class="muted">Lecturer(s): {{ lecturers }}</p>
+<table id="roster">
+  <tr><th>Student code</th><th>Full name</th>{% if showGrades %}<th>Score</th>{% endif %}
+      {% if canGrade %}<th>Set grade</th>{% endif %}{% if hasPerm('enrollment:manage') %}<th></th>{% endif %}</tr>
+  {% for r in roster %}
+  <tr><td>{{ r.student_code }}</td>
+      <td><a href="/students/{{ r.student_id }}">{{ r.full_name }}</a></td>
+      {% if showGrades %}<td class="score">{{ r.score if r.score is not null else '—' }}</td>{% endif %}
+      {% if canGrade %}<td>
+        {% if r.user_id != user.id %}
+        <form method="post" action="/courses/{{ course.id }}/grades" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+          <input type="hidden" name="enrollment_id" value="{{ r.enrollment_id }}">
+          <input name="score" size="5" inputmode="decimal" required value="{{ r.score if r.score is not null else '' }}">
+          <button type="submit">Save</button>
+        </form>
+        {% else %}<span class="muted">own enrollment</span>{% endif %}
+      </td>{% endif %}
+      {% if hasPerm('enrollment:manage') %}<td>
+        {% if r.score is null %}
+        <form method="post" action="/enrollments/{{ r.enrollment_id }}/delete" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+          <button type="submit" class="link">Remove</button>
+        </form>{% endif %}
+      </td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="5" class="muted">No students enrolled.</td></tr>{% endfor %}
+</table>
+{% if hasPerm('enrollment:manage') %}
+<h2>Enroll a student</h2>
+<form method="post" action="/enrollments" class="inline-form">
+  <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+  <input type="hidden" name="course_id" value="{{ course.id }}">
+  <select name="student_id">{% for s in students %}<option value="{{ s.id }}">{{ s.student_code }} – {{ s.full_name }}</option>{% endfor %}</select>
+  <button type="submit">Enroll</button>
+</form>
+{% endif %}
+{% endblock %}

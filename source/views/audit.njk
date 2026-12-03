@@ -1,0 +1,25 @@
+{% extends "base.njk" %}
+{% block content %}
+<h1>Security audit log <small>(read-only, append-only)</small></h1>
+<form method="get" class="inline-form">
+  <select name="event"><option value="">All events</option>
+    {% for e in events %}<option value="{{ e }}" {{ 'selected' if e == event }}>{{ e }}</option>{% endfor %}</select>
+  <select name="result"><option value="">All results</option>
+    {% for r in ['SUCCESS','FAILURE','DENIED'] %}<option {{ 'selected' if r == result }}>{{ r }}</option>{% endfor %}</select>
+  <label class="chk"><input type="checkbox" name="verify" value="1"> verify hash chain</label>
+  <button type="submit">Filter</button>
+</form>
+{% if chain %}
+  {% if chain.ok %}<p class="flash ok" id="chain">Hash chain intact: {{ chain.checked }} entries verified.</p>
+  {% else %}<p class="error" id="chain">Hash chain BROKEN at entry #{{ chain.firstBad }} &mdash; possible tampering.</p>{% endif %}
+{% endif %}
+<table id="audit" class="small">
+  <tr><th>#</th><th>Timestamp</th><th>Actor</th><th>Event</th><th>Target</th><th>Result</th><th>Details</th><th>IP</th><th>Hash</th></tr>
+  {% for r in rows %}
+  <tr class="r-{{ r.result | lower }}"><td>{{ r.id }}</td><td>{{ r.ts | datetime }}</td><td>{{ r.actor_username or '-' }}</td>
+      <td>{{ r.event_type }}</td><td>{{ r.target or '' }}</td><td>{{ r.result }}</td>
+      <td>{{ r.detailText }}</td>
+      <td>{{ r.source_ip or '' }}</td><td><code>{{ r.entry_hash | truncate(10, true, '…') }}</code></td></tr>
+  {% else %}<tr><td colspan="9" class="muted">No entries.</td></tr>{% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.njk" %}
+{% block content %}
+<h1>{{ ('Edit student ' ~ s.student_code) if s else 'New student record' }}</h1>
+<form method="post" class="grid">
+  <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+  {% if not s %}
+  <label>Student code <input name="student_code" required pattern="[A-Z0-9]{4,16}" maxlength="16"></label>
+  <label>Link to login account (optional) <input name="username" maxlength="32"></label>
+  {% endif %}
+  <label>Full name <input name="full_name" value="{{ s.full_name if s else '' }}" required maxlength="100"></label>
+  <label>Date of birth <input type="date" name="date_of_birth" value="{{ (s.date_of_birth | date) if s else '' }}"></label>
+  <label>E-mail <input name="email" value="{{ (s.email or '') if s else '' }}" maxlength="120"></label>
+  <label>Phone <input name="phone" value="{{ (s.phone or '') if s else '' }}" maxlength="20"></label>
+  <label>Address <input name="address" value="{{ (s.address or '') if s else '' }}" maxlength="200"></label>
+  <button type="submit">Save</button>
+</form>
+{% endblock %}

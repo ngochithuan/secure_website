@@ -1,0 +1,10 @@
+{% extends "base.njk" %}
+{% block title %}{{ code }} {{ name }}{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>{{ code }} &ndash; {{ name }}</h1>
+  {% if code == 403 %}<p>You are not authorised to perform this operation. The attempt has been recorded.</p>{% endif %}
+  {% if message %}<p class="error">{{ message }}</p>{% endif %}
+  <p><a href="/">Back to home</a></p>
+</section>
+{% endblock %}

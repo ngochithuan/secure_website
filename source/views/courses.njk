@@ -1,0 +1,11 @@
+{% extends "base.njk" %}
+{% block content %}
+<h1>{{ 'All courses' if hasPerm('course:read_all') else 'My assigned courses' }}</h1>
+<table>
+  <tr><th>Code</th><th>Title</th><th>Credits</th><th></th></tr>
+  {% for c in rows %}
+  <tr><td>{{ c.code }}</td><td>{{ c.title }}</td><td>{{ c.credits }}</td>
+      <td><a href="/courses/{{ c.id }}">Roster</a></td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No courses.</td></tr>{% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,9 @@
+# secrets
+.env
+*.pem
+*.key
+# node
+node_modules/
+npm-debug.log*
+# local scratch
+evidence/html/

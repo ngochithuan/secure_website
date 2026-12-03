@@ -1,0 +1,18 @@
+{% extends "base.njk" %}
+{% block content %}
+<h1>Welcome, {{ user.full_name }}</h1>
+<p>Your roles: <strong>{{ roles | join(', ') if roles.length else 'none' }}</strong></p>
+<ul class="tiles">
+  {% if ownStudentId %}
+  <li><a href="/students/{{ ownStudentId }}">My profile &amp; enrollment</a></li>
+  <li><a href="/students/{{ ownStudentId }}/grades">My grades</a></li>
+  {% endif %}
+  {% if hasPerm('course:read_assigned') and not hasPerm('course:read_all') %}<li><a href="/courses">My assigned courses</a></li>{% endif %}
+  {% if hasPerm('student:read_all') %}<li><a href="/students">Student records</a></li>{% endif %}
+  {% if hasPerm('course:read_all') %}<li><a href="/courses">Courses &amp; enrollment</a></li>{% endif %}
+  {% if hasPerm('audit:read') %}<li><a href="/audit">Security audit log</a></li>{% endif %}
+  {% if hasPerm('acl:read') %}<li><a href="/acl">Access-control configuration</a></li>{% endif %}
+  {% if hasPerm('user:manage') %}<li><a href="/admin/users">User accounts &amp; roles</a></li>{% endif %}
+</ul>
+{% if not hasAnyPerm %}<p class="muted">Your account has no roles yet. Contact the system administrator.</p>{% endif %}
+{% endblock %}
